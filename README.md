@@ -1,10 +1,21 @@
 # SpeedDial
 
+**English** | [Русский](README.ru.md)
+
 SpeedDial replaces Chrome's new tab page with a grid of links. Organize sites into groups, choose your own previews and keep a portable copy of the collection in a folder you control. No account, ads or subscription.
 
-![Default grid with four links and two empty slots](docs/images/new-tab.png)
+![Default grid with four links and two empty slots](docs/images/new-tab-en.png)
 
-The screenshot shows the default layout in a Russian-language browser. Four links were added with preview capture disabled, so the tiles show initials.
+The grid shows four example links added with preview capture disabled, so the tiles show initials.
+
+<details>
+<summary>First launch and settings</summary>
+
+![Empty group on first launch](docs/images/first-launch-en.png)
+
+![SpeedDial settings](docs/images/settings-en.png)
+
+</details>
 
 ## Install in Chrome
 
@@ -12,7 +23,7 @@ The screenshot shows the default layout in a Russian-language browser. Four link
 2. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**.
 3. Select the extracted folder containing `manifest.json`. Open a new tab.
 
-On first launch, you get one empty group with a row of [placeholders](docs/images/first-launch.png).
+On first launch, you get one empty group with a row of placeholders.
 
 To update, export a backup first. Replace the files in the same folder and click **Reload** on the existing extension. Removing the extension can erase its local data.
 
@@ -21,10 +32,8 @@ To update, export a backup first. Replace the files in the same folder and click
 - Click an empty tile or use the toolbar button to save the current page. Start typing an address to see suggestions from Chrome history.
 - Drag tiles between groups. Right-click a group or tile for more actions. Search across groups from the top bar.
 - Choose screenshots, local images or artwork from a site. Lock a preview to keep automatic updates from replacing it.
-- Adjust tile dimensions, spacing and backgrounds. Titles and URLs have separate visibility, color and size controls.
+- Adjust tile dimensions, spacing and backgrounds. Set the position, visibility, color and size of titles and URLs independently.
 - Choose English, Russian or the browser language in **Settings → General**. Unsupported languages fall back to English.
-
-![SpeedDial settings](docs/images/settings.png)
 
 ## Back up and restore
 
