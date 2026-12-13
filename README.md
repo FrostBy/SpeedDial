@@ -2,13 +2,17 @@
 
 SpeedDial replaces Chrome's new tab page with a grid of links. Organize sites into groups, choose your own previews and keep a portable copy of the collection in a folder you control. No account, ads or subscription.
 
-![SpeedDial showing a sample collection](docs/images/new-tab.png)
+![Default grid with four links and two empty slots](docs/images/new-tab.png)
+
+The screenshot shows the default layout in a Russian-language browser. Four links were added with preview capture disabled, so the tiles show initials.
 
 ## Install in Chrome
 
 1. Download the Chrome ZIP from [Releases](https://github.com/FrostBy/SpeedDial/releases) and extract it to a permanent folder.
 2. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**.
 3. Select the extracted folder containing `manifest.json`. Open a new tab.
+
+On first launch, you get one empty group with a row of [placeholders](docs/images/first-launch.png).
 
 To update, export a backup first. Replace the files in the same folder and click **Reload** on the existing extension. Removing the extension can erase its local data.
 
