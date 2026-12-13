@@ -1,0 +1,28 @@
+{
+  "name": "speed-dial",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A new tab page with locally stored link groups",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/*.check.ts",
+    "build": "wxt build",
+    "build:dev": "wxt build --mode development",
+    "zip": "wxt zip -b chrome --mv3",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "2.10.6",
+    "@types/node": "26.6.12",
+    "sass": "1.109.0",
+    "typescript": "7.0.2",
+    "wxt": "0.21.5"
+  }
+}

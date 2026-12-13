@@ -1,0 +1,47 @@
+.dial-address-field {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dial-address-options {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 4px);
+  max-height: min(230px, 36dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 18px var(--shadow);
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  li:is(:hover, [aria-selected='true']) { background: var(--surface-raised); }
+
+  strong,
+  small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong { font-size: 13px; font-weight: 600; }
+  small { color: var(--muted); font-size: 12px; }
+  mark { color: var(--on-selected); background: var(--selected); }
+}

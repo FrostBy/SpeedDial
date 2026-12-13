@@ -1,0 +1,12 @@
+/node_modules/
+/.wxt/
+/.output/
+*.log
+/.serena/
+/.codex/
+/AGENTS.md
+/openspec/
+/.env
+/.env.*
+/*.zip
+/speeddial*.json

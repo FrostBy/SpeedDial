@@ -1,0 +1,55 @@
+.dial-caption[data-position='above'] {
+  margin: 0 0 7px;
+}
+
+.dial-title, .dial-url {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: 4px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dial-title {
+  font-weight: 600;
+}
+
+.dial-url {
+  font-weight: 400;
+}
+
+:is(.dial-title, .dial-url)[data-backing='dark'] {
+  background: var(--photo-dark-backing);
+}
+
+:is(.dial-title, .dial-url)[data-backing='light'] {
+  background: var(--photo-light-backing);
+}
+
+.label-settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  align-items: start;
+  gap: 12px;
+
+  fieldset {
+    display: grid;
+    min-width: 0;
+    gap: 10px;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  legend {
+    padding-inline: 5px;
+    font-weight: 600;
+  }
+}
+

@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "SpeedDial"
+  },
+  "extensionDescription": {
+    "message": "A new tab page with locally stored link groups"
+  },
+  "extensionActionTitle": {
+    "message": "Add a link to SpeedDial"
+  }
+}

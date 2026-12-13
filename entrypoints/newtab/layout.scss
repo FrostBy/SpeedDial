@@ -1,0 +1,59 @@
+.dial-grid-viewport > .dial-grid {
+  grid-template-columns: repeat(var(--dial-columns), var(--dial-column-width));
+  gap: var(--dial-row-gap) var(--dial-column-gap);
+}
+
+.dial-grid-viewport[data-horizontal] > .dial-grid {
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--dial-rows), max-content);
+  grid-auto-columns: var(--dial-column-width);
+  align-items: start;
+}
+
+.dial-grid-viewport[data-overflow] {
+  overflow: auto;
+
+  :focus-visible { outline-offset: -3px; }
+}
+
+.dial-grid-viewport :is(.dial-preview, .dial-placeholder) {
+  aspect-ratio: var(--dial-aspect-ratio);
+}
+
+.layout-settings-fields,
+.layout-settings-fields fieldset,
+.layout-settings-fields fieldset > label:not(.checkbox-label),
+.layout-settings-ratio:not([hidden]) {
+  display: grid;
+  gap: 8px;
+}
+
+.layout-settings-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+  gap: 12px;
+
+  fieldset {
+    align-content: start;
+    min-width: 0;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  legend { padding-inline: 5px; font-weight: 600; }
+
+  select {
+    width: 100%;
+    min-height: 41px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: inherit;
+    background: var(--field);
+    font: inherit;
+  }
+
+  input[type='range'] { padding: 0; accent-color: var(--primary); background: transparent; border: 0; }
+}
+

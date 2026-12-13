@@ -1,0 +1,33 @@
+# SpeedDial privacy and permissions
+
+SpeedDial has no account system, analytics endpoint or hosted sync service. You decide which links to save and where to keep backup files.
+
+## Local data
+
+Chrome extension storage holds your groups, links, screenshots, uploaded images, backgrounds, preferences and trash. Deleted items are available in Trash for seven days. Previous copies can still contain deleted items.
+
+IndexedDB holds the backup folder handle, backup status and a local safety snapshot for recovery after bulk changes. Session storage can temporarily associate an opened tab with a failed preview that needs another attempt.
+
+The address field queries Chrome history as you type. Suggestions appear in the editor. Selecting one saves its URL and title when you save the tile. SpeedDial does not upload your history or search text to a suggestion service.
+
+## Network activity
+
+- Opening a link or capturing a preview loads the site in Chrome. This can use your signed-in session and load third-party content. Screenshots may contain private information. Manual capture can open a visible window. Scheduled updates can visit sites in the background. A failed automatic preview may be retried when you open that tile from SpeedDial.
+- Looking up artwork requests the page and candidate images from their hosts. Loading an image by URL contacts the image host. These fetches omit credentials and referrers.
+- Choosing Google Images opens a Google search for the site's hostname. Google receives that query.
+
+## Permissions
+
+| Chrome permission | Purpose |
+| --- | --- |
+| `storage`, `unlimitedStorage` | Keep collections and potentially large images locally. |
+| `history`, `favicon` | Suggest visited addresses and show site icons. |
+| `activeTab` | Read the current page title and address when you use the toolbar button. |
+| `<all_urls>` | Capture previews and retrieve artwork across sites chosen by the user. |
+| `alarms` | Check scheduled previews, backups and maintenance tasks. |
+
+## Backups and removal
+
+Exports and automatic snapshots are **unencrypted JSON**. They may include private URLs, screenshots, settings and deleted items. Folder permissions are separate from the snapshot. Automatic backups write to a folder you select and rotate files created by that backup configuration. Any syncing of that folder depends on your own software.
+
+Removing the extension clears its browser storage. Delete exported files, backup files and any synced copies separately if you no longer want them.

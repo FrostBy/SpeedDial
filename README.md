@@ -1,0 +1,46 @@
+# SpeedDial
+
+SpeedDial replaces Chrome's new tab page with a grid of links. Organize sites into groups, choose your own previews and keep a portable copy of the collection in a folder you control. No account, ads or subscription.
+
+![SpeedDial showing a sample collection](docs/images/new-tab.png)
+
+## Install in Chrome
+
+1. Download the Chrome ZIP from [Releases](https://github.com/FrostBy/SpeedDial/releases) and extract it to a permanent folder.
+2. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**.
+3. Select the extracted folder containing `manifest.json`. Open a new tab.
+
+To update, export a backup first. Replace the files in the same folder and click **Reload** on the existing extension. Removing the extension can erase its local data.
+
+## Make it yours
+
+- Click an empty tile or use the toolbar button to save the current page. Start typing an address to see suggestions from Chrome history.
+- Drag tiles between groups. Right-click a group or tile for more actions. Search across groups from the top bar.
+- Choose screenshots, local images or artwork from a site. Lock a preview to keep automatic updates from replacing it.
+- Adjust tile dimensions, spacing and backgrounds. Titles and URLs have separate visibility, color and size controls.
+- Choose English, Russian or the browser language in **Settings → General**. Unsupported languages fall back to English.
+
+![SpeedDial settings](docs/images/settings.png)
+
+## Back up and restore
+
+Open **Settings → Data** to export a full JSON snapshot or import an FVD Speed Dial JSON export. SpeedDial snapshots include groups, tile order, previews, backgrounds, settings and trash. Restore everything or select groups and settings.
+
+For automatic backups, choose a folder, a check interval and the number of copies to keep. Choose a separate disk or a folder you already sync to protect against drive failure. Check the last successful backup and keep the JSON private. After moving to a new profile, grant access to the folder again.
+
+Deleted items are recoverable from Trash for seven days. [Privacy and permissions](PRIVACY.md) explains what stays in Chrome and when SpeedDial contacts a site.
+
+## Development
+
+Use Node.js 26 and the pnpm version pinned in `package.json`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Run `pnpm typecheck` and `pnpm test` before submitting changes. `pnpm build:dev` creates an unpacked build in `.output/chrome-mv3-dev/`. Use `pnpm build` for production or `pnpm zip` to package a Chrome release.
+
+The new tab, settings, popup and service worker live in `entrypoints/`. Shared logic and Node tests live in `src/`. Use synthetic data for screenshots and test imports.
+
+[MIT license](LICENSE)

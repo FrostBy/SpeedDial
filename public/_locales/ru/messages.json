@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "SpeedDial"
+  },
+  "extensionDescription": {
+    "message": "Страница новой вкладки с группами ссылок, которые хранятся локально"
+  },
+  "extensionActionTitle": {
+    "message": "Добавить ссылку в SpeedDial"
+  }
+}

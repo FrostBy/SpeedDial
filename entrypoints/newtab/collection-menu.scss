@@ -1,0 +1,110 @@
+.collection-context-menu {
+  position: fixed;
+  z-index: 20;
+  width: min(248px, calc(100vw - 12px));
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 6px 20px var(--shadow);
+  font-size: 13px;
+  line-height: 1.3;
+
+  button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 29px;
+    padding: 4px 8px 4px 3px;
+    border: 0;
+    border-radius: 4px;
+    color: inherit;
+    background: transparent;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  button:enabled:is(:hover, :focus-visible, [aria-expanded='true']) {
+    background: var(--surface-raised);
+    outline-offset: -2px;
+  }
+
+  .collection-menu-danger { color: var(--danger); }
+
+  hr {
+    margin: 3px 4px;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.collection-menu-mark {
+  flex: 0 0 22px;
+  color: var(--primary);
+  text-align: center;
+  font-size: 10px;
+}
+
+.collection-menu-next {
+  margin-inline-start: auto;
+  padding-inline-start: 7px;
+  font-size: 16px;
+}
+
+.collection-menu-policy {
+  overflow: hidden;
+  padding: 7px 8px 5px 25px;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collection-submenu {
+  z-index: 21;
+  width: min(208px, calc(100vw - 12px));
+
+  &:not([data-stacked]) .collection-menu-back { display: none; }
+}
+
+.collection-action-status { margin-bottom: 12px; }
+
+.group-management {
+  width: min(600px, calc(100vw - 24px));
+  padding: clamp(14px, 3vw, 22px);
+
+  .dialog-actions { margin-top: 16px; }
+}
+
+.group-management-list {
+  display: grid;
+  gap: 7px;
+  max-height: 55dvh;
+  overflow: auto;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+  }
+
+  strong { overflow-wrap: anywhere; }
+  .actions { gap: 4px; }
+  .button { min-height: 29px; padding: 3px 7px; }
+}
+
+@media (pointer: coarse) {
+  .collection-context-menu button { min-height: 42px; }
+}

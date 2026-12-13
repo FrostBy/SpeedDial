@@ -1,0 +1,212 @@
+.options-shell {
+  display: grid;
+  grid-template-columns: minmax(168px, 196px) minmax(0, 1fr);
+  max-width: 1540px;
+  margin-inline: auto;
+}
+
+.options-sidebar {
+  position: sticky;
+  top: 0;
+  display: grid;
+  align-self: start;
+  align-content: start;
+  gap: 24px;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  overflow: auto;
+  padding: 32px 16px;
+  border-inline-end: 1px solid var(--line);
+}
+
+.options-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 5px;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+
+.options-mark { flex: none; }
+
+.options-nav {
+  display: grid;
+  gap: 4px;
+
+  a {
+    padding: 8px 11px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--muted);
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--text);
+    background: var(--surface-raised);
+  }
+
+  a[aria-current='location'] {
+    border-color: var(--selected-line);
+    color: var(--on-selected);
+    background: var(--selected);
+
+    &:hover { background: var(--selected-hover); }
+  }
+}
+
+.options-return { width: fit-content; }
+
+.options-content {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  padding: 32px clamp(14px, 3vw, 42px) 30px;
+
+  h1 {
+    font-size: clamp(26px, 4vw, 34px);
+    letter-spacing: -.025em;
+  }
+
+  p { line-height: 1.5; }
+}
+
+.options-section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+
+  h2 { font-size: 22px; }
+  h3 { margin: 0; font-size: 16px; }
+}
+
+.settings-columns {
+  display: grid;
+  gap: clamp(14px, 2vw, 24px);
+  min-width: 0;
+  align-items: start;
+
+  &.has-preview { grid-template-columns: minmax(0, 1fr) minmax(270px, .9fr); }
+}
+
+.settings-editor {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+
+  &:not(:empty) {
+    padding: clamp(12px, 2vw, 20px);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+}
+
+.settings-preview {
+  position: sticky;
+  top: 18px;
+  min-width: 0;
+}
+
+.settings-actions {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding: 12px clamp(12px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 -7px 20px var(--shadow-soft);
+
+  .form-error { flex-basis: 100%; }
+  .status { font-size: 14px; }
+}
+
+.settings-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-size {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+
+  .settings-size-exact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(5.5ch, 4.8rem);
+    align-items: center;
+    gap: 8px;
+  }
+
+  input[type='range'] {
+    min-height: 26px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    accent-color: var(--primary);
+    background: transparent;
+  }
+
+  input[type='number'] { min-height: 34px; }
+}
+
+.settings-editor input[data-settings-size]:invalid { border-color: var(--danger); }
+
+.settings-leave-dialog {
+  width: min(530px, calc(100vw - 32px));
+
+  > p, .dialog-actions { margin-block-start: 14px; }
+}
+
+.options-block {
+  display: grid;
+  gap: 12px;
+}
+
+.options-block + .options-block {
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--line);
+}
+
+.options-recovery {
+  display: grid;
+  gap: 7px;
+  padding: 14px 18px;
+  border: 1px solid var(--danger);
+  border-radius: 10px;
+
+  a { width: fit-content; }
+}
+
+@media (max-width: 960px) {
+  .settings-columns.has-preview { grid-template-columns: minmax(0, 1fr); }
+  .settings-preview { position: static; grid-row: 1; }
+}
+
+@media (max-width: 680px) {
+  .options-shell { display: block; }
+  .options-sidebar {
+    position: static;
+    gap: 12px;
+    min-height: auto;
+    max-height: none;
+    padding: 16px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line);
+  }
+  .options-nav { display: flex; flex-wrap: wrap; }
+  .options-content { padding-block-start: 20px; }
+  .settings-action-buttons .button { min-height: 34px; padding: 6px 9px; }
+}

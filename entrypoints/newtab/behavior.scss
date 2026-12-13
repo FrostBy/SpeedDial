@@ -1,0 +1,102 @@
+.behavior-fields {
+  display: grid;
+  gap: 12px;
+
+  label:not(.checkbox-label) {
+    display: grid;
+    gap: 6px;
+  }
+
+  select {
+    width: 100%;
+    min-height: 41px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: inherit;
+    background: var(--field);
+    font: inherit;
+  }
+
+  > button { justify-self: start; }
+}
+
+.trash-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  strong { overflow-wrap: anywhere; }
+}
+
+.dial-home .home-actions {
+  // Leave room for the group plus, strip gaps and a readable portion of the tabs.
+  max-width: calc(100% - var(--home-control-size) - 69px);
+}
+
+.dial-search {
+  width: 0;
+  min-width: 0;
+  margin-inline-end: -3px;
+  overflow: hidden;
+  opacity: 0;
+
+  &[data-open] {
+    width: 260px;
+    margin-inline-end: 0;
+    opacity: 1;
+  }
+
+  input[type='search'] {
+    display: block;
+    min-height: 0;
+    height: var(--home-control-size);
+    padding: 3px 6px;
+    border-block-start: 0;
+    border-radius: 0 0 var(--home-control-radius) var(--home-control-radius);
+    background: var(--field);
+
+    &:focus-visible { outline-offset: -3px; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dial-search { transition: width 180ms ease-out, margin-inline-end 180ms ease-out, opacity 180ms ease-out; }
+}
+
+@media (max-width: 380px) and (pointer: coarse) {
+  .dial-home {
+    .home-actions > .home-control { width: 36px; }
+    .group-tab-menu { flex-basis: 32px; }
+    .group-tab .group-tab-label { padding-inline: 5px; }
+  }
+}
+
+.dial-result-group {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 5px auto 0;
+  padding: 2px 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--surface);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.behavior-message { margin-bottom: 12px; }
