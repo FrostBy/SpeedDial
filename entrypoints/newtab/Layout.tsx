@@ -62,7 +62,14 @@ export function DialLayout({ layout = DEFAULT_LAYOUT, dialCount, children, onAdd
         : { width, rows });
     }
 
-    const observer = new ResizeObserver(measure);
+    let animationFrame: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (animationFrame !== undefined) return;
+      animationFrame = requestAnimationFrame(() => {
+        animationFrame = undefined;
+        measure();
+      });
+    });
     observer.observe(viewport);
     if (frame) observer.observe(frame);
     if (card) observer.observe(card);
@@ -70,6 +77,7 @@ export function DialLayout({ layout = DEFAULT_LAYOUT, dialCount, children, onAdd
     measure();
     return () => {
       observer.disconnect();
+      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
       window.removeEventListener('resize', measure);
     };
   }, [children, horizontal, layout.rowGap, preview]);
