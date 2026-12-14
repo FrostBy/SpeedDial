@@ -1,5 +1,7 @@
 import { parseDialUrl, type Dial, type SpeedDialData } from './speedDial.ts';
 
+export const AUTOMATIC_CAPTURE_WINDOW_OPTIONS = { type: 'normal', state: 'minimized', focused: false } as const;
+
 export type PreviewTrigger = 'manual' | 'new' | 'scheduled' | 'batch' | 'visit';
 
 export interface PreviewResult {

@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  batchPreviewTargets, canRefreshPreview, isExactPreviewPage, isPreviewPage, setBatchPreviewLock, shouldFocusPreview,
+  AUTOMATIC_CAPTURE_WINDOW_OPTIONS, batchPreviewTargets, canRefreshPreview, isExactPreviewPage, isPreviewPage,
+  setBatchPreviewLock, shouldFocusPreview,
 } from './previewPolicy.ts';
 import { DEFAULT_PREVIEW_CAPTURE, isPreviewSettings } from './previewSettings.ts';
 import { decodeSpeedDial, type Dial, type SpeedDialData } from './speedDial.ts';
 
 const data: SpeedDialData = { version: 1, groups: [] };
 const dial: Dial = { id: 'dial', title: 'Example', url: 'https://example.com/' };
+
+test('automatic captures request a normal minimized window without focus', () => {
+  assert.deepEqual(AUTOMATIC_CAPTURE_WINDOW_OPTIONS, { type: 'normal', state: 'minimized', focused: false });
+});
 
 test('only explicit dial and batch refreshes request foreground focus', () => {
   assert.equal(shouldFocusPreview('manual'), true);

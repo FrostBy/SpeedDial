@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { t } from './i18n';
 import { encodePreview } from './previewImage';
-import { isExactPreviewPage, isPreviewPage } from './previewPolicy';
+import { AUTOMATIC_CAPTURE_WINDOW_OPTIONS, isExactPreviewPage, isPreviewPage } from './previewPolicy';
 import { DEFAULT_PREVIEW_CAPTURE, type PreviewSettings } from './previewSettings';
 
 const LOAD_TIMEOUT_MS = 20_000;
@@ -175,15 +175,15 @@ async function captureInTab(target: URL, settings: PreviewSettings | undefined, 
   }
 }
 
-async function openCapturePopup(idleUrl: string) {
-  const popup = await browser.windows.create({ url: idleUrl, type: 'popup', state: 'minimized', focused: false });
-  const windowId = popup?.id;
-  const tabId = popup?.tabs?.[0]?.id;
-  if (!popup || windowId === undefined || tabId === undefined) {
+async function openAutomaticCaptureWindow(idleUrl: string) {
+  const captureWindow = await browser.windows.create({ url: idleUrl, ...AUTOMATIC_CAPTURE_WINDOW_OPTIONS });
+  const windowId = captureWindow?.id;
+  const tabId = captureWindow?.tabs?.[0]?.id;
+  if (!captureWindow || windowId === undefined || tabId === undefined) {
     throw new Error(t('Chrome could not open the preview capture window.', 'Chrome не открыл окно захвата превью.'));
   }
 
-  let wasFocused = popup.focused;
+  let wasFocused = captureWindow.focused;
   let wasDetached = false;
   const onFocusChanged = (focusedWindowId: number) => {
     if (focusedWindowId === windowId) wasFocused = true;
@@ -200,26 +200,26 @@ async function openCapturePopup(idleUrl: string) {
     // Closing just the tab we created leaves any other tabs in the window alone.
     await browser.tabs.remove(tabId).catch(() => {});
   };
-  const getPopup = async () => {
+  const getCaptureWindow = async () => {
     const current = await browser.windows.get(windowId).catch(() => undefined);
     if (wasFocused || current?.focused) throw new Error(windowFocused());
     if (wasDetached) throw new Error(tabChanged());
-    if (current?.id !== windowId || current.type !== 'popup') throw new Error(tabChanged());
+    if (current?.id !== windowId || current.type !== AUTOMATIC_CAPTURE_WINDOW_OPTIONS.type) throw new Error(tabChanged());
     return current;
   };
   const checkWindow = async () => {
-    if ((await getPopup()).state !== 'minimized') {
-      throw new Error(t('The capture popup is unavailable in minimized mode.', 'Окно захвата недоступно в свёрнутом режиме.'));
+    if ((await getCaptureWindow()).state !== 'minimized') {
+      throw new Error(t('The capture window is unavailable in minimized mode.', 'Окно захвата недоступно в свёрнутом режиме.'));
     }
   };
   const capture = { windowId, tabId, checkWindow, close };
   try {
     const loadedUrl = await waitForLoadedUrl(async () => {
-      await getPopup();
+      await getCaptureWindow();
       return getActiveCaptureTab(capture);
     }, (url) => url !== 'about:blank');
     if (loadedUrl !== idleUrl) throw new Error(tabChanged());
-    if ((await getPopup()).state !== 'minimized') {
+    if ((await getCaptureWindow()).state !== 'minimized') {
       await browser.windows.update(windowId, { state: 'minimized' });
     }
     await checkWindow();
@@ -231,17 +231,17 @@ async function openCapturePopup(idleUrl: string) {
 }
 
 export async function withAutomaticPreviewSession<T>(run: (capture: AutomaticPreviewCapture) => Promise<T>): Promise<T> {
-  let popup: Awaited<ReturnType<typeof openCapturePopup>> | undefined;
+  let captureWindow: Awaited<ReturnType<typeof openAutomaticCaptureWindow>> | undefined;
   const close = async () => {
-    const current = popup;
-    popup = undefined;
+    const current = captureWindow;
+    captureWindow = undefined;
     await current?.close();
   };
   const capture: AutomaticPreviewCapture = async (target, settings) => {
     const idleUrl = browser.runtime.getURL('/idle.html');
     try {
-      popup ??= await openCapturePopup(idleUrl);
-      const { preview, parked } = await captureInTab(target, settings, popup, idleUrl);
+      captureWindow ??= await openAutomaticCaptureWindow(idleUrl);
+      const { preview, parked } = await captureInTab(target, settings, captureWindow, idleUrl);
       if (!parked) await close();
       return preview;
     } catch (error) {
