@@ -14,8 +14,14 @@ export default defineConfig({
         32: 'icons/32.png',
       },
     },
-    permissions: ['storage', 'unlimitedStorage', 'alarms', 'activeTab', 'favicon', 'history'],
+    permissions: ['storage', 'unlimitedStorage', 'alarms', 'activeTab', 'favicon', 'history', 'scripting'],
     host_permissions: ['<all_urls>'],
+    web_accessible_resources: [
+      {
+        resources: ['idle.html'],
+        matches: ['http://*/*', 'https://*/*'],
+      },
+    ],
   },
   vite: () => ({ plugins: [preact()] }),
 });

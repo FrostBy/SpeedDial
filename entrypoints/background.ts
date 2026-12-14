@@ -4,7 +4,7 @@ import { pruneTrash } from '../src/behaviorTrash';
 import { setLanguage, t } from '../src/i18n';
 import {
   capturePreview, captureVisitedPreview, hasPreviewPermission, isVisitedPageReady,
-  previewAccessCheckFailed, previewAccessRestricted,
+  previewAccessCheckFailed, previewAccessRestricted, withAutomaticPreviewSession, type AutomaticPreviewCapture,
 } from '../src/previewCapture';
 import { canRefreshPreview, isExactPreviewPage, shouldFocusPreview, type PreviewResult, type PreviewTrigger } from '../src/previewPolicy';
 import { previewVisitsInWindow, readPreviewVisit, removePreviewVisit, writePreviewVisit, type PreviewVisit } from '../src/previewVisit';
@@ -35,7 +35,9 @@ export default defineBackground(() => {
   let refreshingSchedule = false;
   const queuedVisits = new Set<string>();
 
-  function enqueuePreview(id: string, trigger: PreviewTrigger, groupId?: string, visit?: PreviewVisit): Promise<PreviewResult> {
+  function enqueuePreview(
+    id: string, trigger: PreviewTrigger, groupId?: string, visit?: PreviewVisit, automaticCapture?: AutomaticPreviewCapture,
+  ): Promise<PreviewResult> {
     const job = previewQueue.then(async () => {
       const data = await readLocalizedSpeedDial();
       const dial = findDial(data, id, groupId);
@@ -73,7 +75,7 @@ export default defineBackground(() => {
       try {
         const request = visit
           ? captureVisitedPreview(visit.tabId, visit.windowId, target, data.previewSettings, isCurrentVisit)
-          : capturePreview(target, shouldFocusPreview(trigger), data.previewSettings);
+          : capturePreview(target, shouldFocusPreview(trigger), data.previewSettings, automaticCapture);
         const capture = await request.then(
           (preview) => ({ preview, error: undefined }),
           (error: unknown) => ({
@@ -204,11 +206,13 @@ export default defineBackground(() => {
       if (data.autoPreviewBlocked || !(await hasPreviewPermission())) {
         return;
       }
-      for (const dial of data.groups.flatMap((group) => group.dials)) {
-        if (canRefreshPreview(data, dial, 'scheduled')) {
-          await enqueuePreview(dial.id, 'scheduled');
+      await withAutomaticPreviewSession(async (capture) => {
+        for (const dial of data.groups.flatMap((group) => group.dials)) {
+          if (canRefreshPreview(data, dial, 'scheduled')) {
+            await enqueuePreview(dial.id, 'scheduled', undefined, undefined, capture);
+          }
         }
-      }
+      });
     } finally {
       refreshingSchedule = false;
     }

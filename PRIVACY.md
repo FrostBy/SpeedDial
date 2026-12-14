@@ -12,7 +12,8 @@ The address field queries Chrome history as you type. Suggestions appear in the 
 
 ## Network activity
 
-- Opening a link or capturing a preview loads the site in Chrome. This can use your signed-in session and load third-party content. Screenshots may contain private information. Manual capture can open a visible window. Scheduled updates can visit sites in the background. A failed automatic preview may be retried when you open that tile from SpeedDial.
+- Opening a link or capturing a preview loads the site in Chrome. This can use your signed-in session and load third-party content. Screenshots may contain private information. Manual and batch captures use visible windows. A failed automatic preview may be retried when you open that tile from SpeedDial.
+- Automatic previews for new tiles and scheduled updates load sites in a temporary minimized window. After a successful capture, SpeedDial tries to return the tab to a blank extension page. This can reduce clutter in Chrome history searches. Chrome can still record individual visits and increase visit counts, even when a URL is absent from search results. SpeedDial does not delete browsing history.
 - Looking up artwork requests the page and candidate images from their hosts. Loading an image by URL contacts the image host. These fetches omit credentials and referrers.
 - Choosing Google Images opens a Google search for the site's hostname. Google receives that query.
 
@@ -23,6 +24,7 @@ The address field queries Chrome history as you type. Suggestions appear in the 
 | `storage`, `unlimitedStorage` | Keep collections and potentially large images locally. |
 | `history`, `favicon` | Suggest visited addresses and show site icons. |
 | `activeTab` | Read the current page title and address when you use the toolbar button. |
+| `scripting` | Return the temporary automatic capture tab to the blank extension page. |
 | `<all_urls>` | Capture previews and retrieve artwork across sites chosen by the user. |
 | `alarms` | Check scheduled previews, backups and maintenance tasks. |
 

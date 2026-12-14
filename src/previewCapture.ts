@@ -80,7 +80,191 @@ export async function captureVisitedPreview(
   }
 }
 
-export async function capturePreview(target: URL, focused: boolean, settings?: PreviewSettings): Promise<string> {
+interface CaptureTab {
+  windowId: number;
+  tabId: number;
+  checkWindow(): Promise<void>;
+}
+
+export type AutomaticPreviewCapture = (target: URL, settings?: PreviewSettings) => Promise<string>;
+
+async function getActiveCaptureTab({ windowId, tabId }: CaptureTab) {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  if (!tab?.active || tab.windowId !== windowId || tab.id !== tabId) {
+    throw new Error(tabChanged());
+  }
+  return tab;
+}
+
+async function waitForLoadedUrl(getTab: () => ReturnType<typeof getActiveCaptureTab>, accept: (url: string) => boolean) {
+  const deadline = Date.now() + LOAD_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const tab = await getTab();
+    if (tab.status === 'complete' && tab.url && !tab.pendingUrl && accept(tab.url)) {
+      return tab.url;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(t('The page took too long to load for capture.', 'Страница не успела загрузиться для снимка.'));
+}
+
+async function captureInTab(target: URL, settings: PreviewSettings | undefined, capture: CaptureTab, idleUrl?: string) {
+  const { windowId, tabId, checkWindow } = capture;
+  const getTab = async () => {
+    if (idleUrl) await checkWindow();
+    return getActiveCaptureTab(capture);
+  };
+  const initialTab = await getTab();
+  if (idleUrl && (initialTab.url !== idleUrl || initialTab.pendingUrl || initialTab.status !== 'complete')) {
+    throw new Error(tabChanged());
+  }
+  await browser.tabs.update(tabId, { url: target.href, muted: true })
+    .catch(() => { throw new Error(t('Chrome could not open the page for the preview.', 'Chrome не открыл страницу для превью.')); });
+
+  const loadedUrl = await waitForLoadedUrl(getTab, (url) => url !== 'about:blank' && url !== idleUrl);
+  if (!isPreviewPage(target, loadedUrl)) {
+    throw new Error(t('The page redirected to another site. Check the dial URL.', 'Страница перенаправила на другой сайт. Проверьте адрес карточки.'));
+  }
+
+  let activeTabChanged = false;
+  let pageChanged = false;
+  const onActivated: Parameters<typeof browser.tabs.onActivated.addListener>[0] = (info) => {
+    if (info.windowId === windowId && info.tabId !== tabId) activeTabChanged = true;
+  };
+  const onUpdated: Parameters<typeof browser.tabs.onUpdated.addListener>[0] = (id, info) => {
+    if (id === tabId && (info.url !== undefined || info.status === 'loading')) pageChanged = true;
+  };
+  const checkCaptureState = async () => {
+    if (!idleUrl) await checkWindow();
+    const tab = await getTab();
+    if (activeTabChanged) throw new Error(tabChanged());
+    if (pageChanged || tab.url !== loadedUrl || tab.pendingUrl || tab.status !== 'complete') {
+      throw new Error(pageChangedMessage());
+    }
+  };
+
+  browser.tabs.onActivated.addListener(onActivated);
+  browser.tabs.onUpdated.addListener(onUpdated);
+  try {
+    const preview = await captureFrame(windowId, settings, checkCaptureState);
+    if (!idleUrl) return { preview };
+
+    try {
+      await checkCaptureState();
+      const [injection] = await browser.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        world: 'ISOLATED',
+        func: (expectedUrl: string, idleUrl: string) => {
+          if (location.href !== expectedUrl) return false;
+          location.replace(idleUrl);
+          return true;
+        },
+        args: [loadedUrl, idleUrl],
+      });
+      if (injection?.frameId === 0 && injection.result === true) {
+        const parkedUrl = await waitForLoadedUrl(getTab, (url) => url !== loadedUrl);
+        return { preview, parked: parkedUrl === idleUrl && !activeTabChanged };
+      }
+    } catch {
+      // The captured image is valid even when Chrome cannot park its tab.
+    }
+    return { preview, parked: false };
+  } finally {
+    browser.tabs.onActivated.removeListener(onActivated);
+    browser.tabs.onUpdated.removeListener(onUpdated);
+  }
+}
+
+async function openCapturePopup(idleUrl: string) {
+  const popup = await browser.windows.create({ url: idleUrl, type: 'popup', state: 'minimized', focused: false });
+  const windowId = popup?.id;
+  const tabId = popup?.tabs?.[0]?.id;
+  if (!popup || windowId === undefined || tabId === undefined) {
+    throw new Error(t('Chrome could not open the preview capture window.', 'Chrome не открыл окно захвата превью.'));
+  }
+
+  let wasFocused = popup.focused;
+  let wasDetached = false;
+  const onFocusChanged = (focusedWindowId: number) => {
+    if (focusedWindowId === windowId) wasFocused = true;
+  };
+  const onDetached = (detachedTabId: number) => {
+    if (detachedTabId === tabId) wasDetached = true;
+  };
+  browser.windows.onFocusChanged.addListener(onFocusChanged);
+  browser.tabs.onDetached.addListener(onDetached);
+
+  const close = async () => {
+    browser.windows.onFocusChanged.removeListener(onFocusChanged);
+    browser.tabs.onDetached.removeListener(onDetached);
+    // Closing just the tab we created leaves any other tabs in the window alone.
+    await browser.tabs.remove(tabId).catch(() => {});
+  };
+  const getPopup = async () => {
+    const current = await browser.windows.get(windowId).catch(() => undefined);
+    if (wasFocused || current?.focused) throw new Error(windowFocused());
+    if (wasDetached) throw new Error(tabChanged());
+    if (current?.id !== windowId || current.type !== 'popup') throw new Error(tabChanged());
+    return current;
+  };
+  const checkWindow = async () => {
+    if ((await getPopup()).state !== 'minimized') {
+      throw new Error(t('The capture popup is unavailable in minimized mode.', 'Окно захвата недоступно в свёрнутом режиме.'));
+    }
+  };
+  const capture = { windowId, tabId, checkWindow, close };
+  try {
+    const loadedUrl = await waitForLoadedUrl(async () => {
+      await getPopup();
+      return getActiveCaptureTab(capture);
+    }, (url) => url !== 'about:blank');
+    if (loadedUrl !== idleUrl) throw new Error(tabChanged());
+    if ((await getPopup()).state !== 'minimized') {
+      await browser.windows.update(windowId, { state: 'minimized' });
+    }
+    await checkWindow();
+    return capture;
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+export async function withAutomaticPreviewSession<T>(run: (capture: AutomaticPreviewCapture) => Promise<T>): Promise<T> {
+  let popup: Awaited<ReturnType<typeof openCapturePopup>> | undefined;
+  const close = async () => {
+    const current = popup;
+    popup = undefined;
+    await current?.close();
+  };
+  const capture: AutomaticPreviewCapture = async (target, settings) => {
+    const idleUrl = browser.runtime.getURL('/idle.html');
+    try {
+      popup ??= await openCapturePopup(idleUrl);
+      const { preview, parked } = await captureInTab(target, settings, popup, idleUrl);
+      if (!parked) await close();
+      return preview;
+    } catch (error) {
+      await close();
+      throw error;
+    }
+  };
+  try {
+    return await run(capture);
+  } finally {
+    await close();
+  }
+}
+
+export async function capturePreview(
+  target: URL, focused: boolean, settings?: PreviewSettings, automaticCapture?: AutomaticPreviewCapture,
+): Promise<string> {
+  if (!focused) {
+    return automaticCapture
+      ? automaticCapture(target, settings)
+      : withAutomaticPreviewSession((capture) => capture(target, settings));
+  }
+
   const mainWindow = await browser.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => undefined);
   let bounds: { width: number; height: number; left?: number; top?: number } = { width: 1024, height: 768 };
   if (mainWindow && mainWindow.state !== 'minimized') {
@@ -100,7 +284,7 @@ export async function capturePreview(target: URL, focused: boolean, settings?: P
   const defaultPlacement = {
     url: 'about:blank',
     type: 'normal' as const,
-    focused,
+    focused: true,
     width: bounds.width,
     height: bounds.height,
   };
@@ -117,79 +301,17 @@ export async function capturePreview(target: URL, focused: boolean, settings?: P
     throw new Error(t('Chrome could not open the preview capture window.', 'Chrome не открыл окно захвата превью.'));
   }
 
-  let wasFocused = !focused && captureWindow.focused;
-  const onFocusChanged = (focusedWindowId: number) => {
-    if (focusedWindowId === windowId) {
-      wasFocused = true;
+  const checkWindow = async () => {
+    const current = await browser.windows.get(windowId).catch(() => undefined);
+    if (current?.id !== windowId || current.type !== 'normal' || current.state !== 'normal') {
+      throw new Error(t('The capture window is unavailable in normal mode.', 'Окно захвата недоступно в обычном режиме.'));
     }
-  };
-  const getCaptureTab = async () => {
-    const tab = await browser.tabs.get(tabId).catch(() => undefined);
-    if (wasFocused) throw new Error(windowFocused());
-    if (!tab?.active || tab.windowId !== windowId || tab.id !== tabId) {
-      throw new Error(tabChanged());
-    }
-    return tab;
   };
 
-  if (!focused) browser.windows.onFocusChanged.addListener(onFocusChanged);
   try {
-    await getCaptureTab();
-    await browser.tabs.update(tabId, { url: target.href, muted: true })
-      .catch(() => { throw new Error(t('Chrome could not open the page for the preview.', 'Chrome не открыл страницу для превью.')); });
-
-    const deadline = Date.now() + LOAD_TIMEOUT_MS;
-    let loadedUrl: string | undefined;
-    while (Date.now() < deadline) {
-      const tab = await getCaptureTab();
-      if (tab.status === 'complete' && tab.url && tab.url !== 'about:blank' && !tab.pendingUrl) {
-        loadedUrl = tab.url;
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    if (!loadedUrl) {
-      throw new Error(t('The page took too long to load for capture.', 'Страница не успела загрузиться для снимка.'));
-    }
-    if (!isPreviewPage(target, loadedUrl)) {
-      throw new Error(t('The page redirected to another site. Check the dial URL.', 'Страница перенаправила на другой сайт. Проверьте адрес карточки.'));
-    }
-
-    let activeTabChanged = false;
-    let pageChanged = false;
-    const onActivated: Parameters<typeof browser.tabs.onActivated.addListener>[0] = (info) => {
-      if (info.windowId === windowId && info.tabId !== tabId) {
-        activeTabChanged = true;
-      }
-    };
-    const onUpdated: Parameters<typeof browser.tabs.onUpdated.addListener>[0] = (id, info) => {
-      if (id === tabId && (info.url !== undefined || info.status === 'loading')) {
-        pageChanged = true;
-      }
-    };
-    const checkCaptureState = async () => {
-      const currentWindow = await browser.windows.get(windowId).catch(() => undefined);
-      if (wasFocused || (!focused && currentWindow?.focused)) throw new Error(windowFocused());
-      if (!currentWindow || currentWindow.id !== windowId || currentWindow.type !== 'normal' || currentWindow.state !== 'normal') {
-        throw new Error(t('The capture window is unavailable in normal mode.', 'Окно захвата недоступно в обычном режиме.'));
-      }
-      const tab = await getCaptureTab();
-      if (activeTabChanged) throw new Error(tabChanged());
-      if (pageChanged || tab.url !== loadedUrl || tab.pendingUrl || tab.status !== 'complete') {
-        throw new Error(pageChangedMessage());
-      }
-    };
-
-    browser.tabs.onActivated.addListener(onActivated);
-    browser.tabs.onUpdated.addListener(onUpdated);
-    try {
-      return await captureFrame(windowId, settings, checkCaptureState);
-    } finally {
-      browser.tabs.onActivated.removeListener(onActivated);
-      browser.tabs.onUpdated.removeListener(onUpdated);
-    }
+    const { preview } = await captureInTab(target, settings, { windowId, tabId, checkWindow });
+    return preview;
   } finally {
-    if (!focused) browser.windows.onFocusChanged.removeListener(onFocusChanged);
     // Closing just the tab we created leaves any other tabs in the window alone.
     await browser.tabs.remove(tabId).catch(() => {});
   }
