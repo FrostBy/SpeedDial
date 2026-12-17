@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_APPEARANCE } from './appearance.ts';
 import {
-  backupCheckDeadline, backupProblemMessage, decodeBackup, expiredSnapshotNames, legacyBackupProblem, parseBackup, recoverBackupSelection, recoverGroups,
-  snapshotFileName, snapshotFileTime,
+  backupCheckDeadline, backupCheckDue, backupProblemMessage, decodeBackup, expiredSnapshotNames, legacyBackupProblem, parseBackup,
+  recoverBackupSelection, recoverGroups, retainDownloadSnapshots, snapshotFileName, snapshotFileTime,
 } from './backupFormat.ts';
 import { setLanguage } from './i18n.ts';
 import { DEFAULT_LAYOUT } from './layout.ts';
@@ -55,11 +55,13 @@ test('stored backup problems display in the active language, including legacy er
     setLanguage('en');
     assert.equal(backupProblemMessage(permission), 'Allow SpeedDial to write to the backup folder.');
     assert.equal(backupProblemMessage(rotation), 'Could not remove old snapshots. Browser error (SecurityError).');
+    assert.equal(backupProblemMessage({ code: 'downloadFailed' }), 'Chrome could not complete the backup download.');
     assert.throws(() => parseBackup('{'), /invalid JSON/);
 
     setLanguage('ru');
     assert.equal(backupProblemMessage(permission), 'Разрешите SpeedDial запись в папку резервных копий.');
     assert.equal(backupProblemMessage(rotation), 'Не удалось удалить старые снимки. Ошибка браузера (SecurityError).');
+    assert.equal(backupProblemMessage({ code: 'downloadFailed' }), 'Chrome не смог завершить загрузку резервной копии.');
     assert.throws(() => parseBackup('{'), /некорректный JSON/);
   } finally {
     setLanguage();
@@ -74,18 +76,48 @@ test('rotation keeps the verified snapshot even if the system clock moved back',
   const stale = snapshotFileName(new Date('2026-01-02'), owner, id);
   const previous = snapshotFileName(new Date('2026-01-03'), owner, id);
   const unrelated = snapshotFileName(new Date('2026-01-01'), otherOwner, id);
-  const files = [previous, 'speeddial-backup.json', unrelated, stale, current];
+  const download = snapshotFileName(new Date('2026-01-03'), owner, id, 'download');
+  const files = [previous, 'speeddial-backup.json', unrelated, stale, current, download];
 
   assert.equal(snapshotFileTime(current, owner), Date.parse('2026-01-01'));
   assert.equal(snapshotFileTime(unrelated, owner), undefined);
+  assert.equal(snapshotFileTime(download, owner), undefined);
   assert.deepEqual(expiredSnapshotNames(files, owner, current, 2), [stale]);
   assert.deepEqual(expiredSnapshotNames(files, owner, current, 1), [previous, stale]);
   assert.deepEqual(expiredSnapshotNames(files, owner, current, 3), []);
 });
 
+test('download rotation keeps C and A when B is missing and keep is two', async () => {
+  const removed: string[] = [];
+  const result = await retainDownloadSnapshots(['C', 'B', 'A'], 2,
+    async (download) => download !== 'B', async (download) => { removed.push(download); });
+
+  assert.deepEqual(result, { kept: ['C', 'A'], failed: false });
+  assert.deepEqual(removed, []);
+});
+
+test('download rotation preserves successful snapshot metadata and files on lookup failure', async () => {
+  const removed: string[] = [];
+  const downloads = ['C', 'B', 'A'];
+  const result = await retainDownloadSnapshots(downloads, 2, async (download) => {
+    if (download === 'B') throw new Error('Download lookup failed');
+    return true;
+  }, async (download) => { removed.push(download); });
+
+  assert.deepEqual(result, { kept: downloads, failed: true });
+  assert.deepEqual(removed, []);
+});
+
 test('a scheduled check becomes overdue after two configured intervals', () => {
   const checkedAt = Date.parse('2026-01-01T10:00:00Z');
   assert.equal(backupCheckDeadline(checkedAt, 15), Date.parse('2026-01-01T10:30:00Z'));
+});
+
+test('the first fallback check is due immediately and each attempt starts a new interval', () => {
+  const attemptedAt = Date.parse('2026-01-01T10:00:00Z');
+  assert.equal(backupCheckDue(undefined, 15, attemptedAt), true);
+  assert.equal(backupCheckDue(attemptedAt, 15, Date.parse('2026-01-01T10:14:59Z')), false);
+  assert.equal(backupCheckDue(attemptedAt, 15, Date.parse('2026-01-01T10:15:00Z')), true);
 });
 
 test('selective recovery refreshes the selected group and preserves moved dials in other groups', () => {

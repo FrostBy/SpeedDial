@@ -3,7 +3,7 @@ import { defineConfig } from 'wxt';
 
 export default defineConfig({
   manifestVersion: 3,
-  manifest: {
+  manifest: ({ browser }) => ({
     name: '__MSG_extensionName__',
     description: '__MSG_extensionDescription__',
     default_locale: 'en',
@@ -14,7 +14,10 @@ export default defineConfig({
         32: 'icons/32.png',
       },
     },
-    permissions: ['storage', 'unlimitedStorage', 'alarms', 'activeTab', 'favicon', 'history', 'scripting'],
+    permissions: [
+      'storage', 'unlimitedStorage', 'alarms', 'activeTab', 'favicon', 'history', 'scripting', 'downloads',
+      ...(browser === 'firefox' ? [] : ['offscreen' as const]),
+    ],
     host_permissions: ['<all_urls>'],
     web_accessible_resources: [
       {
@@ -22,6 +25,6 @@ export default defineConfig({
         matches: ['http://*/*', 'https://*/*'],
       },
     ],
-  },
+  }),
   vite: () => ({ plugins: [preact()] }),
 });

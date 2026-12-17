@@ -12,6 +12,8 @@ const backupMessages = {
   pickerUnavailable: ['This browser cannot select a backup folder.', 'В этом браузере выбор папки недоступен.'],
   permissionDenied: ['Write access to the backup folder was denied.', 'Запись в папку резервных копий не разрешена.'],
   verification: ['The saved backup could not be verified.', 'Проверка записанной резервной копии не прошла.'],
+  downloadFailed: ['Chrome could not complete the backup download.', 'Chrome не смог завершить загрузку резервной копии.'],
+  downloadCleanup: ['Chrome could not remove an old backup download.', 'Chrome не смог удалить старую резервную копию из загрузок.'],
   saveState: ['Could not save backup state.', 'Не удалось сохранить данные резервного копирования.'],
   noFolder: ['Choose a backup folder first.', 'Сначала выберите папку резервных копий.'],
   noSafetySnapshot: ['No local snapshot has been saved yet.', 'Локальный снимок ещё не сохранён.'],
@@ -74,8 +76,8 @@ export function parseBackup(text: string): SpeedDialData {
   return decodeBackup(value);
 }
 
-export function snapshotFileName(date: Date, owner: string, id: string): string {
-  return `speeddial-auto-${owner}-${date.toISOString().replaceAll(':', '-')}-${id}.json`;
+export function snapshotFileName(date: Date, owner: string, id: string, destination: 'auto' | 'download' = 'auto'): string {
+  return `speeddial-${destination}-${owner}-${date.toISOString().replaceAll(':', '-')}-${id}.json`;
 }
 
 export function snapshotFileTime(name: string, owner: string): number | undefined {
@@ -94,8 +96,38 @@ export function expiredSnapshotNames(names: string[], owner: string, current: st
   return previous.slice(keep - Number(managed.includes(current)));
 }
 
+export async function retainDownloadSnapshots<T>(
+  downloads: T[],
+  keep: number,
+  hasSnapshot: (download: T) => Promise<boolean>,
+  removeSnapshot: (download: T) => Promise<void>,
+): Promise<{ kept: T[]; failed: boolean }> {
+  const available: T[] = [];
+  try {
+    for (const download of downloads) {
+      if (await hasSnapshot(download)) available.push(download);
+    }
+  } catch {
+    return { kept: downloads, failed: true };
+  }
+
+  const kept = available.slice(0, keep);
+  for (const [index, expired] of available.slice(keep).entries()) {
+    try {
+      await removeSnapshot(expired);
+    } catch {
+      return { kept: [...kept, ...available.slice(keep + index)], failed: true };
+    }
+  }
+  return { kept, failed: false };
+}
+
 export function backupCheckDeadline(checkedAt: number, intervalMinutes: number): number {
   return checkedAt + intervalMinutes * 2 * 60_000;
+}
+
+export function backupCheckDue(attemptedAt: number | undefined, intervalMinutes: number, now: number): boolean {
+  return attemptedAt === undefined || now >= attemptedAt + intervalMinutes * 60_000;
 }
 
 function claimId(ids: Set<string>, id: string): string {

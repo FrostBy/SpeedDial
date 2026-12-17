@@ -1,6 +1,9 @@
 import {
-  BackupError, decodeBackup, expiredSnapshotNames, legacyBackupProblem, parseBackup, snapshotFileName, snapshotFileTime, type BackupProblem,
+  BackupError, backupCheckDue, decodeBackup, expiredSnapshotNames, legacyBackupProblem, parseBackup, retainDownloadSnapshots,
+  snapshotFileName, snapshotFileTime,
+  type BackupProblem,
 } from './backupFormat';
+import { downloadSnapshot, hasDownload, refreshDownloadExistence, removeDownload } from './backupDownload';
 import { decodeSpeedDial, type SpeedDialData } from './speedDial';
 import { readStoredSpeedDial, replaceSpeedDial, updateSpeedDial } from './storage';
 
@@ -18,10 +21,22 @@ interface BackupDirectory extends FileSystemDirectoryHandle {
   requestPermission(options: typeof WRITE_OPTIONS): Promise<PermissionState>;
 }
 
+interface SavedSnapshot {
+  file: string;
+  savedAt: number;
+  digest: string;
+}
+
+interface DownloadSnapshot extends SavedSnapshot {
+  id: number;
+}
+
 interface BackupState {
   directory: BackupDirectory;
   owner: string;
-  last?: { file: string; savedAt: number; digest: string };
+  last?: SavedSnapshot;
+  downloads?: DownloadSnapshot[];
+  fallbackAttemptedAt?: number;
   checkedAt?: number;
   problem?: BackupProblem;
 }
@@ -35,6 +50,8 @@ export interface BackupLocation {
   directory?: BackupDirectory;
   canWrite: boolean;
   last?: BackupState['last'];
+  fallbackActive?: boolean;
+  lastDownload?: Pick<DownloadSnapshot, 'file' | 'savedAt'>;
   checkedAt?: number;
   problem?: BackupProblem;
 }
@@ -124,11 +141,24 @@ export function backupProblem(error: unknown): BackupProblem {
   return { code: 'operation' };
 }
 
+function folderAccessProblem(problem: BackupProblem | undefined): boolean {
+  return !problem?.duringRotation && (problem?.code === 'permission' || problem?.code === 'unavailable');
+}
+
 export async function readBackupLocation(): Promise<BackupLocation> {
   const state = await readState();
   const directory = state?.directory;
   const canWrite = directory ? await directory.queryPermission(WRITE_OPTIONS).catch(() => 'denied') === 'granted' : false;
-  return { directory, canWrite, last: state?.last, checkedAt: state?.checkedAt, problem: state?.problem };
+  const download = state?.downloads?.[0];
+  return {
+    directory,
+    canWrite,
+    last: state?.last,
+    lastDownload: download && { file: download.file, savedAt: download.savedAt },
+    fallbackActive: state?.fallbackAttemptedAt !== undefined,
+    checkedAt: state?.checkedAt,
+    problem: state?.problem,
+  };
 }
 
 export async function readBackupStatus(): Promise<BackupStatus> {
@@ -140,7 +170,7 @@ export async function readBackupStatus(): Promise<BackupStatus> {
   let settings: SpeedDialData['backup'];
   let problem = location.problem;
   try {
-    settings = raw === undefined && !location.last ? undefined : decodeBackup(raw).backup;
+    settings = raw === undefined && !location.last && !location.lastDownload ? undefined : decodeBackup(raw).backup;
   } catch (error) {
     problem = backupProblem(error);
   }
@@ -157,18 +187,16 @@ export async function selectBackupFolder(): Promise<void> {
   await navigator.locks.request(LOCK, async () => {
     const state = await readState();
     const sameDirectory = state && await state.directory.isSameEntry(directory);
-    await writeState(sameDirectory
-      ? { ...state, directory, problem: undefined }
-      : { directory, owner: state?.owner ?? crypto.randomUUID() });
+    await writeState({ ...state, directory, owner: state?.owner ?? crypto.randomUUID(), last: sameDirectory ? state?.last : undefined });
   });
-  await autoBackup();
+  await runBackup('authorized');
 }
 
 export async function authorizeBackupFolder(directory: BackupDirectory): Promise<void> {
   if (await directory.requestPermission(WRITE_OPTIONS) !== 'granted') {
     throw new BackupError('permissionDenied');
   }
-  await autoBackup();
+  await runBackup('authorized');
 }
 
 async function fileMatches(file: FileSystemFileHandle, contents: string): Promise<boolean> {
@@ -218,8 +246,81 @@ async function recordAttempt(state: BackupState, keep: number | undefined): Prom
   await writeState(state);
 }
 
-async function runBackup(force: boolean): Promise<void> {
+async function prepareSnapshot(data: SpeedDialData): Promise<{ contents: string; digest: string }> {
+  const contents = JSON.stringify(data);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contents));
+  const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { contents, digest };
+}
+
+async function checkFolder(
+  state: BackupState,
+  snapshot: () => ReturnType<typeof prepareSnapshot>,
+  now: number,
+  due: boolean,
+  force: boolean,
+): Promise<SavedSnapshot | undefined> {
+  const { directory, last, owner } = state;
+  if (await directory.queryPermission(WRITE_OPTIONS) !== 'granted') throw new BackupError('permission');
+  if (!due) return;
+
+  const { contents, digest } = await snapshot();
+  if (!force && last?.digest === digest) {
+    try {
+      if (await fileMatches(await directory.getFileHandle(last.file), contents)) return last;
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'NotFoundError') throw error;
+    }
+  }
+
+  const file = snapshotFileName(new Date(now), owner, crypto.randomUUID());
+  await saveSnapshot(directory, file, contents);
+  return { file, savedAt: now, digest };
+}
+
+async function checkDownloads(
+  state: BackupState,
+  { contents, digest }: Awaited<ReturnType<typeof prepareSnapshot>>,
+  now: number,
+  keep: number,
+): Promise<void> {
+  let downloads = state.downloads ?? [];
+  const previous = downloads[0];
+  const refreshed = refreshDownloadExistence(downloads);
+  const hasSnapshot = ({ id, file }: DownloadSnapshot) => hasDownload(id, file);
+  let previousExists: boolean | undefined = false;
+  if (previous?.digest === digest && await refreshed) {
+    previousExists = await hasSnapshot(previous).catch(() => undefined);
+  }
+
+  let saved: DownloadSnapshot | undefined;
+  try {
+    if (!previousExists) {
+      const file = snapshotFileName(new Date(now), state.owner, crypto.randomUUID(), 'download');
+      const id = await downloadSnapshot(contents, file);
+      saved = { id, file, savedAt: Date.now(), digest };
+      downloads = [saved, ...downloads];
+    }
+  } catch {
+    await writeState({ ...state, fallbackAttemptedAt: Date.now(), problem: { code: 'downloadFailed' } });
+    return;
+  }
+
+  const checkedAt = Date.now();
+  const { kept, failed } = previousExists !== undefined && await refreshed
+    ? await retainDownloadSnapshots(downloads, keep,
+      async (download) => download === saved || await hasSnapshot(download),
+      ({ id, file }) => removeDownload(id, file))
+    : { kept: downloads, failed: true };
+  await writeState({
+    ...state, downloads: kept, checkedAt, fallbackAttemptedAt: checkedAt,
+    problem: failed ? { code: 'downloadCleanup' } : undefined,
+  });
+}
+
+async function runBackup(request: 'scheduled' | 'authorized' | 'manual'): Promise<void> {
   await navigator.locks.request(LOCK, async () => {
+    const force = request === 'manual';
     const state = await readState();
     if (!state) {
       if (force) {
@@ -230,46 +331,39 @@ async function runBackup(force: boolean): Promise<void> {
 
     try {
       const raw = await readStoredSpeedDial();
-      if (raw === undefined && !state.last && !force) {
-        return;
-      }
-      const data = raw === undefined && !state.last ? decodeSpeedDial(undefined) : decodeBackup(raw);
+      const hasSnapshot = state.last !== undefined || Boolean(state.downloads?.length);
+      if (raw === undefined && !hasSnapshot && !force) return;
+      const data = raw === undefined && !hasSnapshot ? decodeSpeedDial(undefined) : decodeBackup(raw);
       const settings = data.backup;
-      if (!force && !settings) {
-        return;
-      }
-      const { directory, owner } = state;
-      if (await directory.queryPermission(WRITE_OPTIONS) !== 'granted') {
-        throw new BackupError('permission');
-      }
+      if (!force && !settings) return;
 
       const now = Date.now();
-      if (!force && settings && state.checkedAt !== undefined && now - state.checkedAt < settings.intervalMinutes * 60_000) {
-        if (state.problem?.code === 'permission' && !state.problem.duringRotation) {
-          await writeState({ ...state, problem: undefined });
+      const due = request !== 'scheduled' || !settings || !state.last || state.fallbackAttemptedAt !== undefined
+        || folderAccessProblem(state.problem) || backupCheckDue(state.checkedAt, settings.intervalMinutes, now);
+      let prepared: ReturnType<typeof prepareSnapshot> | undefined;
+      const snapshot = () => prepared ??= prepareSnapshot(data);
+      let last: SavedSnapshot | undefined;
+
+      try {
+        last = await checkFolder(state, snapshot, now, due, force);
+      } catch (error) {
+        if (force || !settings || !folderAccessProblem(backupProblem(error))) throw error;
+        if (backupCheckDue(state.fallbackAttemptedAt, settings.intervalMinutes, now)) {
+          await checkDownloads(state, await snapshot(), now, settings.keep);
         }
         return;
       }
 
-      const contents = JSON.stringify(data);
-      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contents));
-      const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
-      let last = state.last;
-      if (!force && last?.digest === digest) {
-        const existing = await directory.getFileHandle(last.file).catch(() => undefined);
-        if (existing && await fileMatches(existing, contents)) {
-          await recordAttempt({ ...state, checkedAt: now, problem: undefined }, settings?.keep);
-          return;
-        }
+      if (last) {
+        await recordAttempt({
+          ...state, last, checkedAt: Date.now(), fallbackAttemptedAt: undefined, problem: undefined,
+        }, settings?.keep);
       }
-
-      const name = snapshotFileName(new Date(now), owner, crypto.randomUUID());
-      await saveSnapshot(directory, name, contents);
-      last = { file: name, savedAt: now, digest };
-      await recordAttempt({ ...state, last, checkedAt: now, problem: undefined }, settings?.keep);
     } catch (error) {
       const problem = backupProblem(error);
-      if (problem.code !== state.problem?.code || problem.browserError !== state.problem.browserError || state.problem.duringRotation) {
+      const manualAccessError = force && state.fallbackAttemptedAt !== undefined && folderAccessProblem(problem);
+      if (!manualAccessError && (problem.code !== state.problem?.code
+        || problem.browserError !== state.problem.browserError || state.problem.duringRotation)) {
         await writeState({ ...state, problem });
       }
       if (force) {
@@ -280,11 +374,11 @@ async function runBackup(force: boolean): Promise<void> {
 }
 
 export function autoBackup(): Promise<void> {
-  return runBackup(false);
+  return runBackup('scheduled');
 }
 
 export function backupNow(): Promise<void> {
-  return runBackup(true);
+  return runBackup('manual');
 }
 
 export async function exportBackupData(): Promise<string> {

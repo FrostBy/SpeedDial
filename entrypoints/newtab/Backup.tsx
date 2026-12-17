@@ -99,6 +99,11 @@ function downloadBackup(contents: string, savedAt = Date.now(), prefix = 'speedd
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+const fallbackDestination = [
+  'Using Downloads/SpeedDial as the backup destination.',
+  'Для резервных копий используется папка Downloads/SpeedDial.',
+] as const;
+
 function useBackupWarning(schedule: SpeedDialData['backup'], status: BackupLocation | undefined, error = '') {
   const [overdue, setOverdue] = useState(false);
   const interval = schedule?.intervalMinutes;
@@ -124,7 +129,7 @@ function useBackupWarning(schedule: SpeedDialData['backup'], status: BackupLocat
   if (!schedule) return '';
   if (error) return error;
   if (status?.problem) return backupProblemMessage(status.problem);
-  if (status && !status.canWrite) {
+  if (status && !status.canWrite && !status.fallbackActive) {
     return status.directory ? t('Allow write access to the backup folder.', 'Разрешите запись в папку резервных копий.')
       : t('Choose a backup folder.', 'Выберите папку резервных копий.');
   }
@@ -134,9 +139,15 @@ function useBackupWarning(schedule: SpeedDialData['backup'], status: BackupLocat
 export function BackupWarning({ schedule }: { schedule?: SpeedDialData['backup'] }) {
   const { status, statusError } = useBackupState(readBackupLocation, Boolean(schedule));
   const warning = useBackupWarning(schedule, status, statusError);
+  const description = schedule && status?.fallbackActive
+    ? [t(...fallbackDestination), warning, t(
+      'Open Settings → Data → Local backups to restore folder access.',
+      'Чтобы восстановить доступ к папке, откройте «Настройки» → «Данные» → «Локальные копии».',
+    )].filter(Boolean).join(' ')
+    : warning;
 
-  return warning
-    ? <span class="backup-warning-mark" role="img" aria-label={warning} title={warning}>!</span>
+  return description
+    ? <span class="backup-warning-mark" role="img" aria-label={description} title={description}>!</span>
     : null;
 }
 
@@ -332,6 +343,11 @@ export function DataPanel({ data, savedData, onChange, dirty, onRestored, onRest
   const canPickFolder = canSelectBackupFolder();
   const warning = useBackupWarning(settings, status, statusError);
   const activeTab = route === 'backup' ? 'backup' : 'import';
+  const fallbackActive = Boolean(settings && status?.fallbackActive);
+  const scheduleMessage = !settings ? t('Automatic backups are off.', 'Автокопирование сейчас выключено.')
+    : fallbackActive ? t(...fallbackDestination)
+      : status?.canWrite ? t('Automatic backups use the selected folder.', 'Автокопирование использует выбранную папку.')
+        : '';
 
   function navigateTabs(event: TargetedKeyboardEvent<HTMLAnchorElement>): void {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -432,30 +448,47 @@ export function DataPanel({ data, savedData, onChange, dirty, onRestored, onRest
               <button type="button" class="button secondary" disabled={busy} onClick={chooseFolder}>
                 {directory ? t('Change folder', 'Сменить папку') : t('Choose folder', 'Выбрать папку')}
               </button>
-              {directory && !status.canWrite && (
+              {directory && (!status.canWrite || fallbackActive) && (
                 <button type="button" class="button primary" disabled={busy}
-                  onClick={() => void perform('history', () => authorizeBackupFolder(directory))}>{t('Allow write access', 'Разрешить запись')}</button>
+                  onClick={() => void perform('history', () => authorizeBackupFolder(directory))}>
+                  {status.canWrite ? t('Retry folder', 'Проверить папку снова') : t('Allow write access', 'Разрешить запись')}
+                </button>
               )}
               {status.canWrite && (
                 <button type="button" class="button secondary" disabled={busy}
                   onClick={() => void perform('history', backupNow)}>{t('Save snapshot now', 'Сохранить снимок сейчас')}</button>
               )}
             </div>
-            {status.last && <p>{t('Latest snapshot', 'Последний снимок')} {new Date(status.last.savedAt).toLocaleString(language())}</p>}
+          </>
+        )}
+        {status?.checkedAt !== undefined && (
+          <p>{t('Last successful backup check', 'Последняя успешная проверка копий')} {new Date(status.checkedAt).toLocaleString(language())}</p>
+        )}
+        {status?.last && (
+          <p>{t('Latest snapshot in the selected folder', 'Последний снимок в выбранной папке')} {new Date(status.last.savedAt).toLocaleString(language())}</p>
+        )}
+        {status?.lastDownload && (
+          <>
+            <p>{t('Latest snapshot in Downloads/SpeedDial', 'Последний снимок в Downloads/SpeedDial')} {new Date(status.lastDownload.savedAt).toLocaleString(language())}</p>
+            <p>{t(
+              'To restore a downloaded snapshot, use Open JSON backup under Import and export.',
+              'Чтобы восстановить данные из скачанного снимка, выберите «Открыть копию JSON» в разделе «Импорт и экспорт».',
+            )}</p>
           </>
         )}
         {data && (
           <div class="backup-schedule">
             <h4>{t('Schedule', 'Расписание')}</h4>
-            <p role="status">{settings
-              ? status?.canWrite ? t('Automatic backups follow the saved schedule.', 'Автокопирование работает по сохранённому расписанию.')
-                : t('Automatic backups are paused until folder access is granted.', 'Автокопирование приостановлено до получения доступа к папке.')
-              : t('Automatic backups are off.', 'Автокопирование сейчас выключено.')}</p>
+            <p role="status">{scheduleMessage}</p>
             <label class="checkbox-label">
               <input type="checkbox" checked={Boolean(schedule)} disabled={busy || (!schedule && !status?.canWrite)}
-                onChange={(event) => toggleSchedule(event.currentTarget.checked)} />
+                aria-describedby="backup-fallback-description" onChange={(event) => toggleSchedule(event.currentTarget.checked)} />
               {t('Schedule automatic backups', 'Автокопирование по расписанию')}
             </label>
+            <p id="backup-fallback-description">{t(
+              'If the selected folder becomes inaccessible, scheduled backups are saved as unencrypted JSON in the SpeedDial folder under Chrome Downloads.',
+              'Если выбранная папка станет недоступна, резервные копии по расписанию будут сохраняться в папку SpeedDial в загрузках Chrome. Файлы JSON хранятся без шифрования.',
+            )}</p>
             {schedule && (
               <div class="backup-fields">
                 {([

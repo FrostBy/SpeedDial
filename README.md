@@ -41,6 +41,8 @@ Open **Settings → Data** to export a full JSON snapshot or import an FVD Speed
 
 For automatic backups, choose a folder, a check interval and the number of copies to keep. Choose a separate disk or a folder you already sync to protect against drive failure. Check the last successful backup and keep the JSON private. After moving to a new profile, grant access to the folder again.
 
+If Chrome loses access to your chosen folder, SpeedDial saves **unencrypted JSON** in `SpeedDial/` under Chrome’s download directory. To restore one, open **Settings → Data → Import and export** and select the JSON file. Grant folder access again to check the latest collection immediately. A successful check can reuse an unchanged snapshot, so the check date and file date can differ.
+
 Deleted items are recoverable from Trash for seven days. [Privacy and permissions](PRIVACY.md) explains what stays in Chrome and when SpeedDial contacts a site.
 
 ## Development

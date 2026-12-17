@@ -27,9 +27,13 @@ The address field queries Chrome history as you type. Suggestions appear in the 
 | `scripting` | Return the temporary automatic capture tab to the blank extension page. |
 | `<all_urls>` | Capture previews and retrieve artwork across sites chosen by the user. |
 | `alarms` | Check scheduled previews, backups and maintenance tasks. |
+| `downloads` | Save fallback snapshots, check their download status and remove older fallback files created by SpeedDial. |
+| `offscreen` | Prepare a local file for the background download when no extension page is open. |
 
 ## Backups and removal
 
 Exports and automatic snapshots are **unencrypted JSON**. They may include private URLs, screenshots, settings and deleted items. Folder permissions are separate from the snapshot. Automatic backups write to a folder you select and rotate files created by that backup configuration. Any syncing of that folder depends on your own software.
+
+If the selected folder becomes inaccessible, scheduled backups use the `SpeedDial/` subfolder of Chrome's download directory. This directory may be on a different drive or have different sharing settings. Download records can appear in Chrome. Clearing those records can prevent SpeedDial from identifying older files for cleanup.
 
 Removing the extension clears its browser storage. Delete exported files, backup files and any synced copies separately if you no longer want them.
