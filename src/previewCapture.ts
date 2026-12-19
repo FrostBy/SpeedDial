@@ -22,6 +22,16 @@ export function hasPreviewPermission(): Promise<boolean> {
   return browser.permissions.contains({ origins: ['<all_urls>'] });
 }
 
+async function readPreviewDocumentId(tabId: number): Promise<string> {
+  const [injection] = await browser.scripting.executeScript({
+    target: { tabId, frameIds: [0] },
+    world: 'ISOLATED',
+    func: () => null,
+  }).catch(() => []);
+  if (injection?.frameId !== 0 || !injection.documentId) throw new Error(pageChangedMessage());
+  return injection.documentId;
+}
+
 async function captureFrame(windowId: number, settings: PreviewSettings | undefined, checkCaptureState: () => Promise<void>): Promise<string> {
   // Short delays still need to respect Chrome's limit of two capture calls per second.
   const delay = Math.max(settings?.delayMs ?? DEFAULT_PREVIEW_CAPTURE.delayMs, lastCaptureStartedAt + 500 - Date.now());
@@ -57,21 +67,22 @@ export async function captureVisitedPreview(
     if (info.windowId === windowId && info.tabId !== tabId) changed = true;
   };
   const onUpdated: Parameters<typeof browser.tabs.onUpdated.addListener>[0] = (id, info) => {
-    if (id === tabId && (info.url !== undefined || info.status === 'loading')) changed = true;
+    if (id === tabId && info.url !== undefined && !isExactPreviewPage(target, info.url)) changed = true;
   };
   const onFocusChanged = (focusedWindowId: number) => {
     if (focusedWindowId !== windowId) changed = true;
   };
-  const checkCaptureState = async () => {
-    if (!(await isCurrent()) || !(await isVisitedPageReady(tabId, windowId, target)) || changed) {
-      throw new Error(pageChangedMessage());
-    }
-  };
-
   browser.tabs.onActivated.addListener(onActivated);
   browser.tabs.onUpdated.addListener(onUpdated);
   browser.windows.onFocusChanged.addListener(onFocusChanged);
   try {
+    const documentId = await readPreviewDocumentId(tabId);
+    const checkCaptureState = async () => {
+      if (await readPreviewDocumentId(tabId) !== documentId || !(await isCurrent()) ||
+        !(await isVisitedPageReady(tabId, windowId, target)) || changed) {
+        throw new Error(pageChangedMessage());
+      }
+    };
     return await captureFrame(windowId, settings, checkCaptureState);
   } finally {
     browser.windows.onFocusChanged.removeListener(onFocusChanged);
@@ -132,27 +143,30 @@ async function captureInTab(target: URL, settings: PreviewSettings | undefined, 
     if (info.windowId === windowId && info.tabId !== tabId) activeTabChanged = true;
   };
   const onUpdated: Parameters<typeof browser.tabs.onUpdated.addListener>[0] = (id, info) => {
-    if (id === tabId && (info.url !== undefined || info.status === 'loading')) pageChanged = true;
-  };
-  const checkCaptureState = async () => {
-    if (!idleUrl) await checkWindow();
-    const tab = await getTab();
-    if (activeTabChanged) throw new Error(tabChanged());
-    if (pageChanged || tab.url !== loadedUrl || tab.pendingUrl || tab.status !== 'complete') {
-      throw new Error(pageChangedMessage());
-    }
+    if (id === tabId && info.url !== undefined && info.url !== loadedUrl) pageChanged = true;
   };
 
   browser.tabs.onActivated.addListener(onActivated);
   browser.tabs.onUpdated.addListener(onUpdated);
   try {
+    const documentId = await readPreviewDocumentId(tabId);
+    const checkCaptureState = async () => {
+      const currentDocumentId = await readPreviewDocumentId(tabId);
+      if (!idleUrl) await checkWindow();
+      const tab = await getTab();
+      if (activeTabChanged) throw new Error(tabChanged());
+      if (pageChanged || currentDocumentId !== documentId || tab.url !== loadedUrl ||
+        tab.pendingUrl || tab.status !== 'complete') {
+        throw new Error(pageChangedMessage());
+      }
+    };
     const preview = await captureFrame(windowId, settings, checkCaptureState);
     if (!idleUrl) return { preview };
 
     try {
       await checkCaptureState();
       const [injection] = await browser.scripting.executeScript({
-        target: { tabId, frameIds: [0] },
+        target: { tabId, documentIds: [documentId] },
         world: 'ISOLATED',
         func: (expectedUrl: string, idleUrl: string) => {
           if (location.href !== expectedUrl) return false;

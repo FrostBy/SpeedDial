@@ -24,7 +24,7 @@ The address field queries Chrome history as you type. Suggestions appear in the 
 | `storage`, `unlimitedStorage` | Keep collections and potentially large images locally. |
 | `history`, `favicon` | Suggest visited addresses and show site icons. |
 | `activeTab` | Read the current page title and address when you use the toolbar button. |
-| `scripting` | Return the temporary automatic capture tab to the blank extension page. |
+| `scripting` | Check that the same main document is still open during a preview, including a retry when you open a tile. Return the temporary automatic capture tab to the blank extension page. |
 | `<all_urls>` | Capture previews and retrieve artwork across sites chosen by the user. |
 | `alarms` | Check scheduled previews, backups and maintenance tasks. |
 | `downloads` | Save fallback snapshots, check their download status and remove older fallback files created by SpeedDial. |
